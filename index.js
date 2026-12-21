@@ -160,7 +160,7 @@ client.on('guildMemberAdd', async () => {
 async function fetchIIServerAndBan() {
     console.log("Looking up flagged server(s)...");
     try {
-        for (const SERVER of config.flagged_server_ids) {
+        for (const [SERVER, REASON] of Object.entries(config.flagged_server_ids)) {
             try {
                 // Send a GET request to the Discord API to get the server widget for ii's server and ban any members that are found in that server
                 const response = await fetch(`https://discord.com/api/guilds/${SERVER}/widget.json`);
