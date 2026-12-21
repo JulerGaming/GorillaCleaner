@@ -294,9 +294,7 @@ async function lookUpUserUsingAPI(userId) {
 }
 
 /**
- * 
  * @param {CommandInteraction} interaction 
- * @returns true or false
  */
 async function fetchFlaggedMembersAndBan(interaction = null) {
     console.log('Fetching flagged members to ban...');
@@ -364,10 +362,9 @@ async function fetchFlaggedMembersAndBan(interaction = null) {
                         .setDescription(`<:check:1450916271183888385> Banned user ${member.user.displayName} as they are flagged in our database.`);
                     interaction.editReply({ content: '', embeds: [embed] });
                 }
-                return true;
             }
             for (const member of guild.members.cache.values()) {
-                for (const clan of config.flagged_server_ids) {
+                for (const [clan, reason] of Object.entries(config.flagged_server_ids)) {
                     if (!member.user.primaryGuild) { continue; }
                     if (member.user.bot) { continue; }
 
@@ -396,15 +393,15 @@ async function fetchFlaggedMembersAndBan(interaction = null) {
                         }
                         if (dmChannel) {
                             try {
-                                await dmChannel.send(`You have been banned from ${guild.name} because your Server Tag is blacklisted.`);
+                                await dmChannel.send(`You have been banned from ${guild.name} because your Server Tag is blacklisted for the following reason: **${reason}** If you believe this is a mistake, please contact support.`);
                                 console.log(`Sent DM to banned user ${member.displayName}`);
                             } catch (e) { }
                         }
-                        await member.ban({ reason: 'Server Tag is blacklisted' });
+                        await member.ban({ reason: `Server Tag is blacklisted: ${reason}` });
                         const owner = await guild.fetchOwner();
                         const ownerdm = owner.createDM().catch(() => null);
                         try {
-                            await ownerdm.send(`Hello, \n\n**${member.user.tag}** has been banned from your server, **${guild.name}**, as their Server Tag is blacklisted. If you believe this is a mistake, please contact support.`);
+                            await ownerdm.send(`Hello, \n\n**${member.user.tag}** has been banned from your server, **${guild.name}**, as their Server Tag is blacklisted for the following reason: **${reason}** If you believe this is a mistake, please contact support.`);
                         } catch (err) {
                             console.error('Error sending DM to server owner:', err?.rawError?.message || err);
                         }
@@ -414,7 +411,6 @@ async function fetchFlaggedMembersAndBan(interaction = null) {
                                 .setDescription(`<:check:1450916271183888385> **Banned user ${member.user.tag} because their Server Tag is blacklisted.**`);
                             interaction.editReply({ content: '', embeds: [embed] });
                         }
-                        return true;
                     }
                 }
             }
@@ -427,7 +423,6 @@ async function fetchFlaggedMembersAndBan(interaction = null) {
         } else {
             console.log('No more flagged members found in the server.');
         }
-        return false;
     } catch (error) {
         console.error('Error fetching flagged members:', error);
         if (interaction) {
@@ -436,7 +431,6 @@ async function fetchFlaggedMembersAndBan(interaction = null) {
                 .setDescription('<a:urgent:1450268982736191508> **An error occurred while scanning for flagged members.**');
             interaction.editReply({ content: '', embeds: [embed], ephemeral: true });
         }
-        return false;
     }
 }
 
