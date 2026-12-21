@@ -149,8 +149,8 @@ client.once('clientReady', async () => {
 });
 
 client.on('ready', async () => {
-    await fetchIIServerAndBan();
     await fetchFlaggedMembersAndBan();
+    await fetchIIServerAndBan();
 });
 
 client.on('guildMemberAdd', async () => {
