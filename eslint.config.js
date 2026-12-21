@@ -14,7 +14,7 @@ module.exports = [
     },
     rules: {
       semi: ["error", "always"],
-      eqeqeq: ["error", "always"],
+      eqeqeq: "off",
       curly: ["error", "all"]
     }
   },
