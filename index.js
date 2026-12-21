@@ -46,6 +46,7 @@ const client = new Client({
 
 async function shutdown() {
     await client.Destroy();
+    return true;
 }
 
 process.on('SIGINT', shutdown);
@@ -636,6 +637,13 @@ client.on('interactionCreate', async interaction => {
 client.on("messageCreate", async (message) => {
     if (message.channelId === "1516083645343989850") {
         message.member.ban();
+    }
+});
+
+fs.watchFile(path.join(__dirname, "index.js"), async (curr, prev) => {
+    if (prev !== curr) {
+        await shutdown();
+        process.exit(0);
     }
 });
 
