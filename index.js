@@ -45,7 +45,7 @@ const client = new Client({
 });
 
 async function shutdown() {
-    await client.Destroy();
+    await client.destroy();
     return true;
 }
 
