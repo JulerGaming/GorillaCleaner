@@ -157,6 +157,17 @@ client.on('guildMemberAdd', async () => {
     fetchFlaggedMembersAndBan();
 });
 
+function addAutoFlaggedUser(userId, reason) {
+    if (Object.prototype.hasOwnProperty.call(config.flagged_user_ids, userId)) {
+        console.log(`User ${userId} is already in the flagged user list, not updating their reason.`);
+        return;
+    }
+
+    config.flagged_user_ids[userId] = reason;
+    fs.writeFileSync(path.join(__dirname, 'config.json'), JSON.stringify(config, null, 4));
+    console.log(`Added user ${userId} to the flagged user list.`);
+}
+
 async function fetchIIServerAndBan() {
     console.log("Looking up flagged server(s)...");
     try {
@@ -220,6 +231,7 @@ async function fetchIIServerAndBan() {
                                     console.log(`Found user ${member.user.tag} in ${member.guild.name} who is in the flagged server, proceeding to ban.`);
                                     await member.ban({ reason: 'Member of a flagged server in our database' });
                                     console.log(`Banned user ${member.user.tag} as they are in the flagged server with ID ${SERVER}`);
+                                    addAutoFlaggedUser(member.id, `Auto-flagged: Found in flagged server: \`${REASON}\``);
                                     const owner = await guild.fetchOwner();
                                     const ownerdm = owner.createDM().catch(() => null);
                                     try {
@@ -413,6 +425,7 @@ async function fetchFlaggedMembersAndBan(interaction = null) {
                             } catch (e) { }
                         }
                         await member.ban({ reason: `Server Tag is blacklisted: ${reason}` });
+                        addAutoFlaggedUser(member.id, `Auto-flagged: Server tag is blacklisted: \`${reason}\``);
                         const owner = await guild.fetchOwner();
                         const ownerdm = owner.createDM().catch(() => null);
                         try {
