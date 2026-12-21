@@ -307,11 +307,25 @@ async function fetchFlaggedMembersAndBan(interaction = null) {
                 if (!member) { continue; }
                 if (member.user.bot) { continue; }
 
-                if (config['per-server-settings'][guild.name.toLowerCase().replace(/ /g, '_').replace('(', '').replace(')', '').replace('|', '')]?.banGtCopyUsers === false && reasonForFlag.toString().toLowerCase().includes('copy')) {
+                if (config['per-server-settings'][guild.name.toLowerCase()
+                    .replace(/ /g, '_')
+                    .replace('(', '')
+                    .replace(')', '')
+                    .replace('|', '')]?.banGtCopyUsers === false && reasonForFlag
+                        .toString()
+                        .toLowerCase()
+                        .includes('copy')) {
                     console.log(`[${guild.name}] not banning ${member.user.displayName} because banGtCopyUsers is disabled.`);
                     continue;
                 }
-                if (config['per-server-settings'][guild.name.toLowerCase().replace(/ /g, '_').replace('(', '').replace(')', '').replace('|', '')]?.banCheaters === false && reasonForFlag.toString().toLowerCase().includes('cheater')) {
+                if (config['per-server-settings'][guild.name.toLowerCase()
+                    .replace(/ /g, '_')
+                    .replace('(', '')
+                    .replace(')', '')
+                    .replace('|', '')]?.banCheaters === false && reasonForFlag
+                        .toString()
+                        .toLowerCase()
+                        .includes('cheater')) {
                     console.log(`[${guild.name}] not banning ${member.user.displayName} because banCheaters is disabled.`);
                     continue;
                 }
