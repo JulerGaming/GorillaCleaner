@@ -148,14 +148,16 @@ client.once('clientReady', async () => {
     });
 });
 
-client.on('ready', () => {
-    fetchFlaggedMembersAndBan();
-    fetchIIServerAndBan();
+client.on('ready', async () => {
+    await fetchIIServerAndBan();
+    await fetchFlaggedMembersAndBan();
 });
 
 client.on('guildMemberAdd', async () => {
     fetchFlaggedMembersAndBan();
 });
+
+let pendingAutoFlaggedUsers = false;
 
 function addAutoFlaggedUser(userId, reason) {
     if (Object.prototype.hasOwnProperty.call(config.flagged_user_ids, userId)) {
@@ -164,8 +166,16 @@ function addAutoFlaggedUser(userId, reason) {
     }
 
     config.flagged_user_ids[userId] = reason;
-    fs.writeFileSync(path.join(__dirname, 'config.json'), JSON.stringify(config, null, 4));
+    pendingAutoFlaggedUsers = true;
     console.log(`Added user ${userId} to the flagged user list.`);
+}
+
+function writePendingAutoFlags() {
+    if (!pendingAutoFlaggedUsers) { return; }
+
+    fs.writeFileSync(path.join(__dirname, 'config.json'), JSON.stringify(config, null, 4));
+    pendingAutoFlaggedUsers = false;
+    console.log('Saved auto-flagged users to config.json.');
 }
 
 async function fetchIIServerAndBan() {
@@ -459,6 +469,8 @@ async function fetchFlaggedMembersAndBan(interaction = null) {
                 .setDescription('<a:urgent:1450268982736191508> **An error occurred while scanning for flagged members.**');
             interaction.editReply({ content: '', embeds: [embed], ephemeral: true });
         }
+    } finally {
+        writePendingAutoFlags();
     }
 }
 
