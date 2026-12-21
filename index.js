@@ -181,88 +181,117 @@ function writePendingAutoFlags() {
 async function fetchIIServerAndBan() {
     console.log("Looking up flagged server(s)...");
     try {
-        for (const [SERVER, REASON] of Object.entries(config.flagged_server_ids)) {
-            try {
-                // Send a GET request to the Discord API to get the server widget for ii's server and ban any members that are found in that server
-                const response = await fetch(`https://discord.com/api/guilds/${SERVER}/widget.json`);
-                if (!response.ok) {
-                    if (response.status === 404) {
-                        console.warn(`Skipping server with ID ${SERVER} because it has been banned or deleted.`);
-                        continue;
-                    } else if (response.status === 403) {
-                        console.warn(`Skipping server with ID ${SERVER} because server widget is disabled.`);
-                        continue;
-                    } else {
-                        throw new Error(`Failed to fetch server widget for server ID ${SERVER}. Status: ${response.status} ${response.statusText}`);
-                    }
-                }
-
-                const data = await response.json();
-                const members = data.members || [];
-                console.log(`Found ${members.length} members in server widget for server ID ${SERVER}.`);
-
-                for (const widgetMember of members) {
-                    const user = widgetMember.username;
-                    if (!user) {
-                        console.log(`Could not fetch user with ID ${widgetMember.user.id}, skipping.`);
-                        continue;
-                    }
-                    console.log("Scanning for " + user + " in all guilds... (" + widgetMember.id + "/" + members.length + ")");
-                    const guilds = await client.guilds.cache.values();
-                    for (const guild of guilds) {
-                        try {
-                            const membersList = await guild.members.fetch({ limit: 1000 });
-                            const member = membersList.find(m => m.user.displayName === user);
-                            if (member) {
-                                if (member.user.bot) {
-                                    console.log(`User ${member.user.tag} is a bot, skipping.`);
-                                    continue;
-                                }
-                                if (!member.bannable) {
-                                    console.log(`Cannot ban user ${member.user.tag}, insufficient permissions.`);
-                                    const owner = await guild.fetchOwner();
-                                    const ownerdm = await owner.createDM().catch(() => null);
-                                    try {
-                                        await ownerdm.send(`# <a:urgent:1450268982736191508> URGENT!! <a:urgent:1450268982736191508>\nHello there, \n\n**${member.user.tag}** was found in your server. I wanted to ban them but they're a moderator/admin. Please take action accordingly.\n\nThank you! :heart:`);
-                                    }
-                                    catch (err) {
-                                        console.error('Error sending DM to server owner:', err?.rawError.message || err);
-                                    }
-                                }
-                                const dmChannel = await member.createDM().catch(() => null);
-                                if (dmChannel) {
-                                    try {
-                                        await dmChannel.send(`You have been banned from ${guild.name} due to being a member of a flagged server in our database. If you believe this is a mistake, please contact support.`);
-                                        await console.log(`Sent DM to banned user ${member.user.tag}`);
-                                    } catch (err) {
-                                        console.error('Error sending DM to banned user:', err?.rawError.message || err);
-                                    }
-
-                                    console.log(`Found user ${member.user.tag} in ${member.guild.name} who is in the flagged server, proceeding to ban.`);
-                                    await member.ban({ reason: 'Member of a flagged server in our database' });
-                                    console.log(`Banned user ${member.user.tag} as they are in the flagged server with ID ${SERVER}`);
-                                    addAutoFlaggedUser(member.id, `Auto-flagged: Found in flagged server: \`${REASON}\``);
-                                    const owner = await guild.fetchOwner();
-                                    const ownerdm = owner.createDM().catch(() => null);
-                                    try {
-                                        await ownerdm.send(`Hello, \n\n**${member.user.tag}** has been banned from your server, **${guild.name}**, as they are a member of a flagged server in our database. If you believe this is a mistake, please contact support.`);
-                                    } catch (err) {
-                                        console.error('Error sending DM to server owner:', err?.rawError.message || err);
-                                    }
-                                    continue; // Exit after banning one user
-                                }
-                            }
-                        } catch (err) {
-                            console.error(`Error processing guild ${guild.name} for user ${user}:`, err);
-                            continue; // Continue to the next guild if there's an error with this one
+        const fetchGuildSnapshots = async () => {
+            return Promise.all([...client.guilds.cache.values()].map(async guild => {
+                try {
+                    const membersList = await guild.members.fetch({ limit: 1000 });
+                    const membersByDisplayName = new Map();
+                    for (const member of membersList.values()) {
+                        if (!membersByDisplayName.has(member.user.displayName)) {
+                            membersByDisplayName.set(member.user.displayName, member);
                         }
                     }
+                    return { guild, membersByDisplayName };
+                } catch (error) {
+                    console.error(`Error fetching members for guild ${guild.name}:`, error);
+                    return null;
                 }
-            } catch (error) {
-                console.error(`Error processing server ID ${SERVER}:`, error);
-                continue; // Continue to the next server if there's an error with this one
+            }));
+        };
+
+        const fetchWidgetResults = async () => {
+            return Promise.all(Object.entries(config.flagged_server_ids).map(async ([serverId, reason]) => {
+                try {
+                    const response = await fetch(`https://discord.com/api/guilds/${serverId}/widget.json`);
+                    if (!response.ok) {
+                        if (response.status === 404) {
+                            console.warn(`Skipping server with ID ${serverId} because it has been banned or deleted.`);
+                            return null;
+                        }
+                        if (response.status === 403) {
+                            console.warn(`Skipping server with ID ${serverId} because server widget is disabled.`);
+                            return null;
+                        }
+                        throw new Error(`Failed to fetch server widget for server ID ${serverId}. Status: ${response.status} ${response.statusText}`);
+                    }
+                    const data = await response.json();
+                    return { serverId, reason, members: data.members || [] };
+                } catch (error) {
+                    console.error(`Error processing server ID ${serverId}:`, error);
+                    return null;
+                }
+            }));
+        };
+
+        const [guildSnapshots, widgetResults] = await Promise.all([
+            fetchGuildSnapshots(),
+            fetchWidgetResults()
+        ]);
+
+        for (const widgetResult of widgetResults) {
+            if (!widgetResult) { continue; }
+
+            const { serverId, reason, members } = widgetResult;
+            console.log(`Found ${members.length} members in server widget for server ID ${serverId}.`);
+
+            for (const widgetMember of members) {
+                const user = widgetMember.username;
+                if (!user) {
+                    console.log(`Could not fetch user with ID ${widgetMember.user.id}, skipping.`);
+                    continue;
+                }
+                console.log("Scanning for " + user + " in all guilds... (" + widgetMember.id + "/" + members.length + ")");
+                for (const snapshot of guildSnapshots) {
+                    if (!snapshot) { continue; }
+
+                    const { guild, membersByDisplayName } = snapshot;
+                    try {
+                        const member = membersByDisplayName.get(user);
+                        if (member) {
+                            if (member.user.bot) {
+                                console.log(`User ${member.user.tag} is a bot, skipping.`);
+                                continue;
+                            }
+                            if (!member.bannable) {
+                                console.log(`Cannot ban user ${member.user.tag}, insufficient permissions.`);
+                                const owner = await guild.fetchOwner();
+                                const ownerdm = await owner.createDM().catch(() => null);
+                                try {
+                                    await ownerdm.send(`# <a:urgent:1450268982736191508> URGENT!! <a:urgent:1450268982736191508>\nHello there, \n\n**${member.user.tag}** was found in your server. I wanted to ban them but they're a moderator/admin. Please take action accordingly.\n\nThank you! :heart:`);
+                                }
+                                catch (err) {
+                                    console.error('Error sending DM to server owner:', err?.rawError.message || err);
+                                }
+                            }
+                            const dmChannel = await member.createDM().catch(() => null);
+                            if (dmChannel) {
+                                try {
+                                    await dmChannel.send(`You have been banned from ${guild.name} due to being a member of a flagged server in our database. If you believe this is a mistake, please contact support.`);
+                                    await console.log(`Sent DM to banned user ${member.user.tag}`);
+                                } catch (err) {
+                                    console.error('Error sending DM to banned user:', err?.rawError.message || err);
+                                }
+
+                                console.log(`Found user ${member.user.tag} in ${member.guild.name} who is in the flagged server, proceeding to ban.`);
+                                await member.ban({ reason: 'Member of a flagged server in our database' });
+                                console.log(`Banned user ${member.user.tag} as they are in the flagged server with ID ${serverId}`);
+                                addAutoFlaggedUser(member.id, `Auto-flagged: Found in flagged server: \`${reason}\``);
+                                const owner = await guild.fetchOwner();
+                                const ownerdm = owner.createDM().catch(() => null);
+                                try {
+                                    await ownerdm.send(`Hello, \n\n**${member.user.tag}** has been banned from your server, **${guild.name}**, as they are a member of a flagged server in our database. If you believe this is a mistake, please contact support.`);
+                                } catch (err) {
+                                    console.error('Error sending DM to server owner:', err?.rawError.message || err);
+                                }
+                                continue;
+                            }
+                        }
+                    } catch (err) {
+                        console.error(`Error processing guild ${guild.name} for user ${user}:`, err);
+                        continue;
+                    }
+                }
             }
-            continue;
         }
         console.log("Finished processing flagged servers.");
     } catch (error) {
