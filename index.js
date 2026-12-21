@@ -642,6 +642,17 @@ client.on("messageCreate", async (message) => {
 
 fs.watchFile(path.join(__dirname, "index.js"), async (curr, prev) => {
     if (prev !== curr) {
+        console.log("Change detected in index.js, restarting...");
+
+        await shutdown();
+        process.exit(0);
+    }
+});
+
+fs.watchFile(path.join(__dirname, "config.json"), async (curr, prev) => {
+    if (prev !== curr) {
+        console.log("Change detected in config.json, restarting...");
+
         await shutdown();
         process.exit(0);
     }
